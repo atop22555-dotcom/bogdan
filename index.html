@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🐻 Приключения Супер Мишки 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Arial Black', sans-serif; touch-action: none; }
+  #gameWrap { position: relative; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .ui { position: absolute; top: 10px; left: 10px; color: #fff; font-size: 18px; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; z-index: 10; pointer-events: none; }
+  .ui div { margin-bottom: 5px; background: rgba(0,0,0,0.3); padding: 5px 10px; border-radius: 8px; }
+  #menu, #gameOver, #win { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); color: #fff; z-index: 20; text-align: center; padding: 20px; backdrop-filter: blur(10px); }
+  #menu h1, #gameOver h1, #win h1 { font-size: clamp(28px, 6vw, 56px); margin-bottom: 20px; color: #FFD700; text-shadow: 3px 3px 0 #8B4513, 6px 6px 15px rgba(0,0,0,0.8); }
+  #menu p, #gameOver p, #win p { font-size: clamp(14px, 2.5vw, 18px); margin-bottom: 12px; max-width: 600px; line-height: 1.4; }
+  .btn { background: linear-gradient(180deg, #FFD700, #FF8C00); color: #4a2c00; border: 4px solid #8B4513; padding: 15px 40px; font-size: clamp(18px, 3vw, 24px); font-family: inherit; font-weight: bold; cursor: pointer; border-radius: 15px; box-shadow: 0 6px 0 #5a3000, 0 8px 20px rgba(0,0,0,0.5); margin: 10px; transition: transform 0.1s; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #5a3000; }
+  #controls { position: absolute; bottom: 0; left: 0; right: 0; height: 140px; z-index: 15; pointer-events: none; display: none; }
+  .ctrl-btn { position: absolute; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,0.3); border: 3px solid rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; font-size: 32px; color: #fff; text-shadow: 2px 2px 0 #000; pointer-events: auto; backdrop-filter: blur(5px); }
+  .ctrl-btn:active, .ctrl-btn.active { background: rgba(255,215,0,0.6); }
+  #leftBtn { left: 20px; bottom: 30px; }
+  #rightBtn { left: 110px; bottom: 30px; }
+  #jumpBtn { right: 20px; bottom: 30px; width: 90px; height: 90px; font-size: 40px; background: rgba(255,100,100,0.4); }
+  #attackBtn { right: 130px; bottom: 50px; width: 80px; height: 80px; font-size: 36px; background: rgba(100,200,255,0.4); }
+  .hidden { display: none !important; }
+  @media (pointer: coarse) { #controls { display: block; } }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; color: #FFD700; font-size: 24px; z-index: 100; }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <div id="loading">🐻 Загрузка 3D мира...</div>
+  <div class="ui">
+    <div id="scoreUI">🍯 Мёд: 0</div>
+    <div id="livesUI">❤️ ❤️ ❤️</div>
+    <div id="levelUI">Уровень: 1</div>
+  </div>
+
+  <div id="menu">
+    <h1>🐻 ПРИКЛЮЧЕНИЯ<br>СУПЕР МИШКИ 3D 🦸</h1>
+    <p>Помоги супер-мишке спасти лес! Собирай мёд 🍯, побеждай волков 🐺 и пчёл 🐝, доберись до флага 🚩!</p>
+    <p><b>ПК:</b> ← → или A/D — движение, ↑/W/Пробел — прыжок, X — удар, Shift — суперпрыжок</p>
+    <p><b>Телефон:</b> экранные кнопки</p>
+    <button class="btn" onclick="startGame()">▶ ИГРАТЬ</button>
+  </div>
+
+  <div id="gameOver" class="hidden">
+    <h1>💀 ИГРА ОКОНЧЕНА</h1>
+    <p id="goScore">Твой счёт: 0</p>
+    <button class="btn" onclick="startGame()">🔄 ЗАНОВО</button>
+    <button class="btn" onclick="showMenu()">🏠 МЕНЮ</button>
+  </div>
+
+  <div id="win" class="hidden">
+    <h1>🏆 ПОБЕДА!</h1>
+    <p>Супер Мишка спас лес!</p>
+    <p id="winScore">Счёт: 0</p>
+    <button class="btn" onclick="startGame()">🔁 ЕЩЁ РАЗ</button>
+    <button class="btn" onclick="showMenu()">🏠 МЕНЮ</button>
+  </div>
+
+  <div id="controls">
+    <div class="ctrl-btn" id="leftBtn">◀</div>
+    <div class="ctrl-btn" id="rightBtn">▶</div>
+    <div class="ctrl-btn" id="attackBtn">⚡</div>
+    <div class="ctrl-btn" id="jumpBtn">▲</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(() => {
+  // ==== THREE.JS SETUP ====
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x87CEEB, 30, 100);
+  
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 200);
+  camera.position.set(0, 8, 18);
+  camera.lookAt(0, 3, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x87CEEB);
+  document.getElementById('gameWrap').appendChild(renderer.domElement);
+
+  // ==== ОСВЕЩЕНИЕ ====
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+  scene.add(ambientLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.2);
+  sunLight.position.set(20, 30, 15);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 100;
+  sunLight.shadow.camera.left = -40;
+  sunLight.shadow.camera.right = 40;
+  sunLight.shadow.camera.top = 30;
+  sunLight.shadow.camera.bottom = -10;
+  scene.add(sunLight);
+
+  const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x8B5A2B, 0.4);
+  scene.add(hemiLight);
+
+  // ==== СОЛНЦЕ ====
+  const sunGeo = new THREE.SphereGeometry(3, 32, 32);
+  const sunMat = new THREE.MeshBasicMaterial({ color: 0xFFE066 });
+  const sun = new THREE.Mesh(sunGeo, sunMat);
+  sun.position.set(30, 25, -50);
+  scene.add(sun);
+
+  // ==== ОБЛАКА ====
+  const clouds = [];
+  function createCloud(x, y, z) {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    for (let i=0;i<5;i++) {
+      const geo = new THREE.SphereGeometry(1 + Math.random()*0.8, 8, 8);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set((Math.random()-0.5)*3, (Math.random()-0.5)*0.8, (Math.random()-0.5)*1.5);
+      group.add(m);
+    }
+    group.position.set(x, y, z);
+    scene.add(group);
+    clouds.push(group);
+  }
+  for (let i=0;i<15;i++) {
+    createCloud((Math.random()-0.5)*100, 15 + Math.random()*10, -20 - Math.random()*20);
+  }
+
+  // ==== СОЗДАНИЕ МИШКИ ====
+  function createBear() {
+    const bear = new THREE.Group();
+    
+    // Тело
+    const bodyGeo = new THREE.SphereGeometry(0.9, 16, 16);
+    bodyGeo.scale(1, 1.1, 0.9);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.8 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.5;
+    body.castShadow = true;
+    bear.add(body);
+
+    // Живот
+    const bellyGeo = new THREE.SphereGeometry(0.6, 16, 16);
+    bellyGeo.scale(1, 1.1, 0.5);
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xD2A679, roughness: 0.9 });
+    const belly = new THREE.Mesh(bellyGeo, bellyMat);
+    belly.position.set(0, 0.5, 0.5);
+    bear.add(belly);
+
+    // Голова
+    const headGeo = new THREE.SphereGeometry(0.7, 16, 16);
+    const head = new THREE.Mesh(headGeo, bodyMat);
+    head.position.y = 1.7;
+    head.castShadow = true;
+    bear.add(head);
+
+    // Уши
+    const earGeo = new THREE.SphereGeometry(0.25, 12, 12);
+    const earL = new THREE.Mesh(earGeo, bodyMat);
+    earL.position.set(-0.45, 2.2, 0);
+    bear.add(earL);
+    const earR = new THREE.Mesh(earGeo, bodyMat);
+    earR.position.set(0.45, 2.2, 0);
+    bear.add(earR);
+    // Внутренняя часть ушей
+    const innerEarGeo = new THREE.SphereGeometry(0.15, 12, 12);
+    const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xD2A679 });
+    const innerL = new THREE.Mesh(innerEarGeo, innerEarMat);
+    innerL.position.set(-0.45, 2.2, 0.1);
+    bear.add(innerL);
+    const innerR = new THREE.Mesh(innerEarGeo, innerEarMat);
+    innerR.position.set(0.45, 2.2, 0.1);
+    bear.add(innerR);
+
+    // Морда
+    const muzzleGeo = new THREE.SphereGeometry(0.35, 16, 16);
+    muzzleGeo.scale(1, 0.8, 0.8);
+    const muzzle = new THREE.Mesh(muzzleGeo, bellyMat);
+    muzzle.position.set(0, 1.55, 0.5);
+    bear.add(muzzle);
+
+    // Нос
+    const noseGeo = new THREE.SphereGeometry(0.1, 12, 12);
+    const noseMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.3 });
+    const nose = new THREE.Mesh(noseGeo, noseMat);
+    nose.position.set(0, 1.6, 0.8);
+    bear.add(nose);
+
+    // Глаза (белки)
+    const eyeWhiteGeo = new THREE.SphereGeometry(0.12, 12, 12);
+    const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const eyeL = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+    eyeL.position.set(-0.25, 1.85, 0.55);
+    bear.add(eyeL);
+    const eyeR = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+    eyeR.position.set(0.25, 1.85, 0.55);
+    bear.add(eyeR);
+    // Зрачки
+    const pupilGeo = new THREE.SphereGeometry(0.06, 12, 12);
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+    const pupilL = new THREE.Mesh(pupilGeo, pupilMat);
+    pupilL.position.set(-0.25, 1.85, 0.65);
+    bear.add(pupilL);
+    const pupilR = new THREE.Mesh(pupilGeo, pupilMat);
+    pupilR.position.set(0.25, 1.85, 0.65);
+    bear.add(pupilR);
+
+    // Маска супергероя
+    const maskGeo = new THREE.BoxGeometry(0.9, 0.2, 0.3);
+    const maskMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5 });
+    const mask = new THREE.Mesh(maskGeo, maskMat);
+    mask.position.set(0, 1.85, 0.5);
+    bear.add(mask);
+    // Прорези для глаз
+    const holeGeo = new THREE.SphereGeometry(0.13, 12, 12);
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.3 });
+    const holeL = new THREE.Mesh(holeGeo, holeMat);
+    holeL.position.set(-0.25, 1.85, 0.66);
+    bear.add(holeL);
+    const holeR = new THREE.Mesh(holeGeo, holeMat);
+    holeR.position.set(0.25, 1.85, 0.66);
+    bear.add(holeR);
+
+    // Лапы (ноги)
+    const legGeo = new THREE.CylinderGeometry(0.22, 0.25, 0.8, 12);
+    const legL = new THREE.Mesh(legGeo, bodyMat);
+    legL.position.set(-0.35, -0.1, 0);
+    legL.castShadow = true;
+    bear.add(legL);
+    const legR = new THREE.Mesh(legGeo, bodyMat);
+    legR.position.set(0.35, -0.1, 0);
+    legR.castShadow = true;
+    bear.add(legR);
+    bear.legL = legL;
+    bear.legR = legR;
+
+    // Руки
+    const armGeo = new THREE.CylinderGeometry(0.18, 0.2, 0.7, 12);
+    const armL = new THREE.Mesh(armGeo, bodyMat);
+    armL.position.set(-0.7, 0.8, 0);
+    armL.rotation.z = 0.3;
+    armL.castShadow = true;
+    bear.add(armL);
+    const armR = new THREE.Mesh(armGeo, bodyMat);
+    armR.position.set(0.7, 0.8, 0);
+    armR.rotation.z = -0.3;
+    armR.castShadow = true;
+    bear.add(armR);
+    bear.armL = armL;
+    bear.armR = armR;
+
+    // Плащ
+    const capeGeo = new THREE.PlaneGeometry(1.4, 1.6, 8, 8);
+    const capeMat = new THREE.MeshStandardMaterial({ 
+      color: 0xDC143C, 
+      side: THREE.DoubleSide,
+      roughness: 0.7
+    });
+    const cape = new THREE.Mesh(capeGeo, capeMat);
+    cape.position.set(0, 0.8, -0.6);
+    cape.castShadow = true;
+    bear.add(cape);
+    bear.cape = cape;
+
+    // Эмблема "М"
+    const emblemGeo = new THREE.CircleGeometry(0.25, 16);
+    const emblemMat = new THREE.MeshStandardMaterial({ 
+      color: 0xFFD700, 
+      emissive: 0xFFD700, 
+      emissiveIntensity: 0.3 
+    });
+    const emblem = new THREE.Mesh(emblemGeo, emblemMat);
+    emblem.position.set(0, 0.7, 0.85);
+    bear.add(emblem);
+
+    bear.castShadow = true;
+    return bear;
+  }
+
+  // ==== СОЗДАНИЕ ВОЛКА ====
+  function createWolf() {
+    const wolf = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.8 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+    
+    // Тело
+    const bodyGeo = new THREE.BoxGeometry(1.4, 0.7, 0.6);
+    const body = new THREE.Mesh(bodyGeo, mat);
+    body.position.y = 0.5;
+    body.castShadow = true;
+    wolf.add(body);
+
+    // Голова
+    const headGeo = new THREE.BoxGeometry(0.6, 0.6, 0.5);
+    const head = new THREE.Mesh(headGeo, mat);
+    head.position.set(0.7, 0.7, 0);
+    head.castShadow = true;
+    wolf.add(head);
+
+    // Морда
+    const snoutGeo = new THREE.BoxGeometry(0.4, 0.3, 0.4);
+    const snout = new THREE.Mesh(snoutGeo, darkMat);
+    snout.position.set(1.0, 0.6, 0);
+    wolf.add(snout);
+
+    // Уши
+    const earGeo = new THREE.ConeGeometry(0.12, 0.25, 4);
+    const earL = new THREE.Mesh(earGeo, darkMat);
+    earL.position.set(0.6, 1.1, 0.15);
+    wolf.add(earL);
+    const earR = new THREE.Mesh(earGeo, darkMat);
+    earR.position.set(0.6, 1.1, -0.15);
+    wolf.add(earR);
+
+    // Глаза
+    const eyeGeo = new THREE.SphereGeometry(0.06, 8, 8);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff0000, emissiveIntensity: 0.5 });
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeL.position.set(0.95, 0.85, 0.18);
+    wolf.add(eyeL);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeR.position.set(0.95, 0.85, -0.18);
+    wolf.add(eyeR);
+
+    // Лапы
+    const legGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8);
+    const legPositions = [[-0.45, 0.15, 0.2], [-0.45, 0.15, -0.2], [0.45, 0.15, 0.2], [0.45, 0.15, -0.2]];
+    const legs = [];
+    for (const pos of legPositions) {
+      const leg = new THREE.Mesh(legGeo, darkMat);
+      leg.position.set(...pos);
+      leg.castShadow = true;
+      wolf.add(leg);
+      legs.push(leg);
+    }
+    wolf.legs = legs;
+
+    // Хвост
+    const tailGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.6, 8);
+    const tail = new THREE.Mesh(tailGeo, mat);
+    tail.position.set(-0.8, 0.6, 0);
+    tail.rotation.z = Math.PI/3;
+    wolf.add(tail);
+    wolf.tail = tail;
+
+    return wolf;
+  }
+
+  // ==== СОЗДАНИЕ ПЧЕЛЫ ====
+  function createBee() {
+    const bee = new THREE.Group();
+    
+    // Тело
+    const bodyGeo = new THREE.SphereGeometry(0.4, 16, 16);
+    bodyGeo.scale(1.3, 1, 1);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xFFD700, roughness: 0.6 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.castShadow = true;
+    bee.add(body);
+
+    // Полоски
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+    for (let i=-1;i<=1;i++) {
+      const stripeGeo = new THREE.BoxGeometry(0.08, 0.8, 0.8);
+      const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+      stripe.position.x = i*0.2;
+      bee.add(stripe);
+    }
+
+    // Крылья
+    const wingGeo = new THREE.PlaneGeometry(0.5, 0.3);
+    const wingMat = new THREE.MeshStandardMaterial({ 
+      color: 0xC8E8FF, 
+      transparent: true, 
+      opacity: 0.7,
+      side: THREE.DoubleSide
+    });
+    const wingL = new THREE.Mesh(wingGeo, wingMat);
+    wingL.position.set(-0.1, 0.4, 0.2);
+    wingL.rotation.x = Math.PI/4;
+    bee.add(wingL);
+    const wingR = new THREE.Mesh(wingGeo, wingMat);
+    wingR.position.set(-0.1, 0.4, -0.2);
+    wingR.rotation.x = -Math.PI/4;
+    bee.add(wingR);
+    bee.wingL = wingL;
+    bee.wingR = wingR;
+
+    // Глаза
+    const eyeGeo = new THREE.SphereGeometry(0.1, 12, 12);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeL.position.set(0.45, 0.1, 0.15);
+    bee.add(eyeL);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeR.position.set(0.45, 0.1, -0.15);
+    bee.add(eyeR);
+    const pupilGeo = new THREE.SphereGeometry(0.05, 8, 8);
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+    const pupilL = new THREE.Mesh(pupilGeo, pupilMat);
+    pupilL.position.set(0.52, 0.1, 0.15);
+    bee.add(pupilL);
+    const pupilR = new THREE.Mesh(pupilGeo, pupilMat);
+    pupilR.position.set(0.52, 0.1, -0.15);
+    bee.add(pupilR);
+
+    // Жало
+    const stingGeo = new THREE.ConeGeometry(0.05, 0.2, 8);
+    const stingMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+    const sting = new THREE.Mesh(stingGeo, stingMat);
+    sting.position.set(-0.55, 0, 0);
+    sting.rotation.z = Math.PI/2;
+    bee.add(sting);
+
+    return bee;
+  }
+
+  // ==== СОЗДАНИЕ МЁДА ====
+  function createHoney() {
+    const honey = new THREE.Group();
+    
+    // Банка
+    const jarGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.6, 16);
+    const jarMat = new THREE.MeshStandardMaterial({ 
+      color: 0xFFA500, 
+      roughness: 0.3,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.9
+    });
+    const jar = new THREE.Mesh(jarGeo, jarMat);
+    jar.castShadow = true;
+    honey.add(jar);
+
+    // Мёд внутри
+    const honeyGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 16);
+    const honeyMat = new THREE.MeshStandardMaterial({ 
+      color: 0xFFD700, 
+      emissive: 0xFF8C00,
+      emissiveIntensity: 0.3,
+      roughness: 0.4
+    });
+    const honeyInner = new THREE.Mesh(honeyGeo, honeyMat);
+    honey.add(honeyInner);
+
+    // Крышка
+    const lidGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.1, 16);
+    const lidMat = new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.6 });
+    const lid = new THREE.Mesh(lidGeo, lidMat);
+    lid.position.y = 0.35;
+    honey.add(lid);
+
+    // Свечение
+    const glowGeo = new THREE.SphereGeometry(0.5, 16, 16);
+    const glowMat = new THREE.MeshBasicMaterial({ 
+      color: 0xFFD700, 
+      transparent: true, 
+      opacity: 0.2 
+    });
+    const glow = new THREE.Mesh(glowGeo, glowMat);
+    honey.add(glow);
+    honey.glow = glow;
+
+    return honey;
+  }
+
+  // ==== СОЗДАНИЕ ФЛАГА ====
+  function createFlag() {
+    const flag = new THREE.Group();
+    
+    // Шест
+    const poleGeo = new THREE.CylinderGeometry(0.08, 0.08, 4, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.8 });
+    const pole = new THREE.Mesh(poleGeo, poleMat);
+    pole.position.y = 2;
+    pole.castShadow = true;
+    flag.add(pole);
+
+    // Флаг (плоскость)
+    const flagGeo = new THREE.PlaneGeometry(1.5, 1, 8, 4);
+    const flagMat = new THREE.MeshStandardMaterial({ 
+      color: 0xFF3030, 
+      side: THREE.DoubleSide,
+      roughness: 0.7
+    });
+    const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+    flagMesh.position.set(0.8, 3.5, 0);
+    flagMesh.castShadow = true;
+    flag.add(flagMesh);
+    flag.flagMesh = flagMesh;
+
+    // Звезда
+    const starGeo = new THREE.CircleGeometry(0.2, 5);
+    const starMat = new THREE.MeshStandardMaterial({ 
+      color: 0xFFD700, 
+      emissive: 0xFFD700,
+      emissiveIntensity: 0.5,
+      side: THREE.DoubleSide
+    });
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(0.8, 3.5, 0.01);
+    star.rotation.z = -Math.PI/2;
+    flag.add(star);
+
+    // Основание
+    const baseGeo = new THREE.CylinderGeometry(0.4, 0.5, 0.2, 12);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x654321, roughness: 0.9 });
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.y = 0.1;
+    base.castShadow = true;
+    flag.add(base);
+
+    return flag;
+  }
+
+  // ==== СОЗДАНИЕ ПЛАТФОРМЫ ====
+  function createPlatform(w, h, d) {
+    const plat = new THREE.Group();
+    
+    // Земля
+    const groundGeo = new THREE.BoxGeometry(w, h, d);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.9 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.position.y = -h/2;
+    ground.receiveShadow = true;
+    ground.castShadow = true;
+    plat.add(ground);
+
+    // Трава сверху
+    const grassGeo = new THREE.BoxGeometry(w, 0.2, d);
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50, roughness: 0.8 });
+    const grass = new THREE.Mesh(grassGeo, grassMat);
+    grass.position.y = 0.1;
+    grass.receiveShadow = true;
+    plat.add(grass);
+
+    // Травинки
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2E7D32 });
+    for (let i=0;i<w*2;i++) {
+      const bladeGeo = new THREE.ConeGeometry(0.05, 0.2, 4);
+      const blade = new THREE.Mesh(bladeGeo, bladeMat);
+      blade.position.set(
+        (Math.random()-0.5)*w,
+        0.3,
+        (Math.random()-0.5)*d
+      );
+      plat.add(blade);
+    }
+
+    return plat;
+  }
+
+  // ==== СОЗДАНИЕ ШИПА ====
+  function createSpike(w) {
+    const spike = new THREE.Group();
+    const count = Math.floor(w / 0.6);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5, metalness: 0.3 });
+    for (let i=0;i<count;i++) {
+      const geo = new THREE.ConeGeometry(0.2, 0.6, 8);
+      const m = new THREE.Mesh(geo, spikeMat);
+      m.position.set(i*0.6 - w/2 + 0.3, 0.3, 0);
+      m.castShadow = true;
+      spike.add(m);
+    }
+    return spike;
+  }
+
+  // ==== СОЗДАНИЕ ДЕРЕВА ====
+  function createTree() {
+    const tree = new THREE.Group();
+    
+    // Ствол
+    const trunkGeo = new THREE.CylinderGeometry(0.3, 0.4, 2, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5A3A20, roughness: 0.9 });
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 1;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    // Крона
+    const leavesMat = new THREE.MeshStandardMaterial({ color: 0x2E7D32, roughness: 0.8 });
+    for (let i=0;i<3;i++) {
+      const leavesGeo = new THREE.SphereGeometry(1 + Math.random()*0.3, 12, 12);
+      const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+      leaves.position.set(
+        (Math.random()-0.5)*0.5,
+        2.5 + i*0.5,
+        (Math.random()-0.5)*0.5
+      );
+      leaves.castShadow = true;
+      tree.add(leaves);
+    }
+
+    return tree;
+  }
+
+  // ==== УРОВНИ ====
+  const LEVELS = [
+    { // Уровень 1
+      width: 40,
+      platforms: [
+        {x:0,y:0,w:8,h:1,d:4},
+        {x:10,y:0,w:6,h:1,d:4},
+        {x:18,y:0,w:7,h:1,d:4},
+        {x:27,y:0,w:5,h:1,d:4},
+        {x:34,y:0,w:6,h:1,d:4},
+        {x:5,y:2.5,w:2,h:0.3,d:2},
+        {x:8,y:4,w:2,h:0.3,d:2},
+        {x:12,y:3,w:2.5,h:0.3,d:2},
+        {x:16,y:5,w:2,h:0.3,d:2},
+        {x:20,y:3,w:2,h:0.3,d:2},
+        {x:24,y:4.5,w:2,h:0.3,d:2},
+        {x:29,y:3,w:2.5,h:0.3,d:2},
+        {x:33,y:4,w:2,h:0.3,d:2},
+        {x:36,y:5,w:2,h:0.3,d:2},
+      ],
+      enemies: [
+        {type:'wolf', x:11, y:0.5, range:2},
+        {type:'wolf', x:19, y:0.5, range:2.5},
+        {type:'bee', x:22, y:4, range:2},
+        {type:'wolf', x:35, y:0.5, range:2},
+      ],
+      items: [
+        {type:'honey', x:5.5, y:3.5},
+        {type:'honey', x:8.5, y:5},
+        {type:'honey', x:12.5, y:4},
+        {type:'honey', x:16.5, y:6},
+        {type:'honey', x:20.5, y:4},
+        {type:'honey', x:24.5, y:5.5},
+        {type:'honey', x:29.5, y:4},
+        {type:'honey', x:33.5, y:5},
+        {type:'honey', x:36.5, y:6},
+        {type:'honey', x:2, y:1},
+        {type:'honey', x:14, y:1},
+      ],
+      spikes: [
+        {x:8.5, y:0.5, w:1.5},
+        {x:25.5, y:0.5, w:1.5},
+      ],
+      start: {x:1, y:2},
+      flag: {x:38, y:0.5},
+      bg: 'forest'
+    },
+    { // Уровень 2
+      width: 50,
+      platforms: [
+        {x:0,y:0,w:6,h:1,d:4},
+        {x:8,y:0,w:4,h:1,d:4},
+        {x:14,y:0,w:5,h:1,d:4},
+        {x:21,y:0,w:4,h:1,d:4},
+        {x:27,y:0,w:6,h:1,d:4},
+        {x:35,y:0,w:5,h:1,d:4},
+        {x:42,y:0,w:8,h:1,d:4},
+        {x:4,y:2.5,w:2,h:0.3,d:2},
+        {x:7,y:4,w:2,h:0.3,d:2},
+        {x:10,y:3,w:2,h:0.3,d:2},
+        {x:13,y:5,w:2,h:0.3,d:2},
+        {x:16,y:3,w:2,h:0.3,d:2},
+        {x:19,y:4.5,w:2,h:0.3,d:2},
+        {x:22,y:3,w:2,h:0.3,d:2},
+        {x:25,y:5,w:2,h:0.3,d:2},
+        {x:28,y:3,w:2.5,h:0.3,d:2},
+        {x:32,y:4.5,w:2,h:0.3,d:2},
+        {x:36,y:3,w:2,h:0.3,d:2},
+        {x:39,y:5,w:2,h:0.3,d:2},
+        {x:43,y:3,w:2,h:0.3,d:2},
+        {x:46,y:4.5,w:2,h:0.3,d:2},
+      ],
+      enemies: [
+        {type:'wolf', x:9, y:0.5, range:1.5},
+        {type:'bee', x:12, y:4, range:2},
+        {type:'wolf', x:22, y:0.5, range:2},
+        {type:'bee', x:26, y:4, range:2.5},
+        {type:'wolf', x:36, y:0.5, range:2},
+        {type:'bee', x:40, y:5, range:2},
+      ],
+      items: [
+        {type:'honey', x:4.5, y:3.5}, {type:'honey', x:7.5, y:5},
+        {type:'honey', x:10.5, y:4}, {type:'honey', x:13.5, y:6},
+        {type:'honey', x:16.5, y:4}, {type:'honey', x:19.5, y:5.5},
+        {type:'honey', x:22.5, y:4}, {type:'honey', x:25.5, y:6},
+        {type:'honey', x:28.5, y:4}, {type:'honey', x:32.5, y:5.5},
+        {type:'honey', x:36.5, y:4}, {type:'honey', x:39.5, y:6},
+        {type:'honey', x:43.5, y:4}, {type:'honey', x:46.5, y:5.5},
+      ],
+      spikes: [
+        {x:6.5, y:0.5, w:1.5}, {x:12.5, y:0.5, w:1.5},
+        {x:19.5, y:0.5, w:1.5}, {x:33.5, y:0.5, w:1.5},
+      ],
+      start: {x:1, y:2},
+      flag: {x:48, y:0.5},
+      bg: 'mountain'
+    },
+    { // Уровень 3
+      width: 60,
+      platforms: [
+        {x:0,y:0,w:5,h:1,d:4},
+        {x:7,y:0,w:4,h:1,d:4},
+        {x:13,y:0,w:4,h:1,d:4},
+        {x:19,y:0,w:4,h:1,d:4},
+        {x:25,y:0,w:5,h:1,d:4},
+        {x:32,y:0,w:4,h:1,d:4},
+        {x:38,y:0,w:5,h:1,d:4},
+        {x:45,y:0,w:4,h:1,d:4},
+        {x:51,y:0,w:9,h:1,d:4},
+        {x:3,y:2.5,w:1.5,h:0.3,d:2},
+        {x:5.5,y:4,w:1.5,h:0.3,d:2},
+        {x:8,y:3,w:2,h:0.3,d:2},
+        {x:11,y:5,w:1.5,h:0.3,d:2},
+        {x:14,y:3,w:2,h:0.3,d:2},
+        {x:17,y:4.5,w:1.5,h:0.3,d:2},
+        {x:20,y:3,w:2,h:0.3,d:2},
+        {x:23,y:5,w:1.5,h:0.3,d:2},
+        {x:26,y:3,w:2.5,h:0.3,d:2},
+        {x:30,y:4.5,w:1.5,h:0.3,d:2},
+        {x:33,y:3,w:2,h:0.3,d:2},
+        {x:36,y:5,w:1.5,h:0.3,d:2},
+        {x:39,y:3,w:2,h:0.3,d:2},
+        {x:42,y:4.5,w:1.5,h:0.3,d:2},
+        {x:46,y:3,w:2,h:0.3,d:2},
+        {x:49,y:5,w:1.5,h:0.3,d:2},
+        {x:53,y:3,w:2,h:0.3,d:2},
+        {x:56,y:4.5,w:2,h:0.3,d:2},
+      ],
+      enemies: [
+        {type:'wolf', x:8, y:0.5, range:1.5},
+        {type:'bee', x:10, y:4, range:2},
+        {type:'wolf', x:14, y:0.5, range:1.5},
+        {type:'bee', x:18, y:4, range:2},
+        {type:'wolf', x:26, y:0.5, range:2},
+        {type:'bee', x:30, y:5, range:2.5},
+        {type:'wolf', x:39, y:0.5, range:2},
+        {type:'bee', x:43, y:4, range:2},
+        {type:'wolf', x:52, y:0.5, range:2},
+        {type:'bee', x:55, y:5, range:2.5},
+      ],
+      items: [
+        {type:'honey', x:3.5, y:3.5}, {type:'honey', x:6, y:5},
+        {type:'honey', x:8.5, y:4}, {type:'honey', x:11.5, y:6},
+        {type:'honey', x:14.5, y:4}, {type:'honey', x:17.5, y:5.5},
+        {type:'honey', x:20.5, y:4}, {type:'honey', x:23.5, y:6},
+        {type:'honey', x:26.5, y:4}, {type:'honey', x:30.5, y:5.5},
+        {type:'honey', x:33.5, y:4}, {type:'honey', x:36.5, y:6},
+        {type:'honey', x:39.5, y:4}, {type:'honey', x:42.5, y:5.5},
+        {type:'honey', x:46.5, y:4}, {type:'honey', x:49.5, y:6},
+        {type:'honey', x:53.5, y:4}, {type:'honey', x:56.5, y:5.5},
+      ],
+      spikes: [
+        {x:5.5, y:0.5, w:1.5}, {x:11.5, y:0.5, w:1.5},
+        {x:17.5, y:0.5, w:1.5}, {x:23.5, y:0.5, w:1.5},
+        {x:30.5, y:0.5, w:1.5}, {x:36.5, y:0.5, w:1.5},
+        {x:43.5, y:0.5, w:1.5}, {x:49.5, y:0.5, w:1.5},
+      ],
+      start: {x:1, y:2},
+      flag: {x:58, y:0.5},
+      bg: 'sunset'
+    }
+  ];
+
+  // ==== ИГРОВОЕ СОСТОЯНИЕ ====
+  let state = 'menu';
+  let levelIdx = 0;
+  let score = 0;
+  let lives = 3;
+  let level = null;
+  let player = null;
+  let playerMesh = null;
+  let enemies = [];
+  let items = [];
+  let particles = [];
+  let cameraTarget = {x:0, y:3};
+  let time = 0;
+  let invuln = 0;
+  let attackTimer = 0;
+  let attackCooldown = 0;
+  let superJumpCharge = 0;
+  let shake = 0;
+
+  function loadLevel(i) {
+    // Очистка сцены
+    while(scene.children.length > 0) { 
+      scene.remove(scene.children[0]); 
+    }
+    
+    // Пересоздание освещения
+    scene.add(ambientLight);
+    scene.add(sunLight);
+    scene.add(hemiLight);
+    scene.add(sun);
+    
+    // Пересоздание облаков
+    clouds.length = 0;
+    for (let i=0;i<15;i++) {
+      createCloud((Math.random()-0.5)*100, 15 + Math.random()*10, -20 - Math.random()*20);
+    }
+
+    const L = LEVELS[i];
+    
+    // Фон
+    let bgColor;
+    if (L.bg === 'forest') bgColor = 0x87CEEB;
+    else if (L.bg === 'mountain') bgColor = 0x6BB6FF;
+    else bgColor = 0xFF6B9D;
+    scene.background = new THREE.Color(bgColor);
+    scene.fog.color = new THREE.Color(bgColor);
+
+    // Земля (бесконечная плоскость)
+    const groundGeo = new THREE.PlaneGeometry(200, 200);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x4A7A3A, roughness: 1 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI/2;
+    ground.position.y = -5;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    level = {
+      width: L.width,
+      platforms: [],
+      spikes: [],
+      flag: null,
+      bg: L.bg
+    };
+
+    // Платформы
+    for (const p of L.platforms) {
+      const plat = createPlatform(p.w, p.h, p.d);
+      plat.position.set(p.x + p.w/2, p.y, 0);
+      scene.add(plat);
+      level.platforms.push({
+        x: p.x, y: p.y, w: p.w, h: p.h, d: p.d,
+        mesh: plat
+      });
+    }
+
+    // Шипы
+    for (const s of L.spikes) {
+      const spike = createSpike(s.w);
+      spike.position.set(s.x, s.y, 0);
+      scene.add(spike);
+      level.spikes.push({x: s.x - s.w/2, y: s.y, w: s.w, h: 0.6, mesh: spike});
+    }
+
+    // Деревья на заднем плане
+    for (let i=0;i<20;i++) {
+      const tree = createTree();
+      tree.position.set(i*3 - 5, 0, -8 - Math.random()*5);
+      tree.scale.setScalar(0.8 + Math.random()*0.4);
+      scene.add(tree);
+    }
+
+    // Флаг
+    const flag = createFlag();
+    flag.position.set(L.flag.x, L.flag.y, 0);
+    scene.add(flag);
+    level.flag = {x: L.flag.x, y: L.flag.y, w: 1.5, h: 4, mesh: flag};
+
+    // Игрок
+    playerMesh = createBear();
+    playerMesh.position.set(L.start.x, L.start.y, 0);
+    scene.add(playerMesh);
+    player = {
+      x: L.start.x, y: L.start.y,
+      w: 1.2, h: 2.4,
+      vx: 0, vy: 0,
+      onGround: false,
+      dir: 1,
+      walkFrame: 0
+    };
+
+    // Враги
+    enemies = [];
+    for (const e of L.enemies) {
+      let mesh;
+      if (e.type === 'wolf') mesh = createWolf();
+      else mesh = createBee();
+      mesh.position.set(e.x, e.y, 0);
+      scene.add(mesh);
+      enemies.push({
+        type: e.type,
+        x: e.x, y: e.y,
+        startX: e.x, startY: e.y,
+        w: e.type==='wolf'?1.6:1,
+        h: e.type==='wolf'?1.2:0.8,
+        vx: e.type==='wolf'?0.03:0,
+        vy: 0,
+        range: e.range,
+        dir: 1,
+        alive: true,
+        frame: 0,
+        mesh: mesh
+      });
+    }
+
+    // Предметы
+    items = [];
+    for (const it of L.items) {
+      const mesh = createHoney();
+      mesh.position.set(it.x, it.y, 0);
+      scene.add(mesh);
+      items.push({
+        x: it.x, y: it.y,
+        w: 0.7, h: 0.7,
+        taken: false,
+        bob: Math.random()*Math.PI*2,
+        mesh: mesh
+      });
+    }
+
+    cameraTarget.x = player.x;
+    cameraTarget.y = player.y + 3;
+    invuln = 0;
+  }
+
+  function startGame() {
+    document.getElementById('menu').classList.add('hidden');
+    document.getElementById('gameOver').classList.add('hidden');
+    document.getElementById('win').classList.add('hidden');
+    levelIdx = 0;
+    score = 0;
+    lives = 3;
+    loadLevel(0);
+    state = 'play';
+    updateUI();
+  }
+  window.startGame = startGame;
+
+  function showMenu() {
+    document.getElementById('menu').classList.remove('hidden');
+    document.getElementById('gameOver').classList.add('hidden');
+    document.getElementById('win').classList.add('hidden');
+    state = 'menu';
+  }
+  window.showMenu = showMenu;
+
+  function updateUI() {
+    document.getElementById('scoreUI').textContent = '🍯 Мёд: ' + score;
+    let h = '';
+    for (let i=0;i<lives;i++) h += '❤️ ';
+    document.getElementById('livesUI').textContent = h || '💔';
+    document.getElementById('levelUI').textContent = 'Уровень: ' + (levelIdx+1);
+  }
+
+  function gameOver() {
+    state = 'over';
+    document.getElementById('goScore').textContent = 'Твой счёт: ' + score;
+    document.getElementById('gameOver').classList.remove('hidden');
+  }
+
+  function winGame() {
+    state = 'win';
+    document.getElementById('winScore').textContent = 'Счёт: ' + score;
+    document.getElementById('win').classList.remove('hidden');
+  }
+
+  function nextLevel() {
+    levelIdx++;
+    if (levelIdx >= LEVELS.length) {
+      winGame();
+    } else {
+      loadLevel(levelIdx);
+      updateUI();
+    }
+  }
+
+  function hurtPlayer() {
+    if (invuln > 0) return;
+    lives--;
+    invuln = 90;
+    shake = 15;
+    updateUI();
+    if (lives <= 0) {
+      setTimeout(gameOver, 500);
+    }
+  }
+
+  // ==== ФИЗИКА ====
+  function rectOverlap(a, b) {
+    return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+  }
+
+  function update() {
+    if (state !== 'play') return;
+    time++;
+    if (invuln > 0) invuln--;
+    if (attackTimer > 0) attackTimer--;
+    if (attackCooldown > 0) attackCooldown--;
+    if (shake > 0) shake--;
+
+    // Управление
+    const left = keys['arrowleft'] || keys['a'];
+    const right = keys['arrowright'] || keys['d'];
+    const jump = keys['arrowup'] || keys['w'] || keys[' '];
+    const attack = keys['x'];
+    const superJump = keys['shift'];
+
+    const accel = 0.08, maxSpeed = 0.12, friction = 0.85;
+    if (left) { player.vx -= accel; player.dir = -1; }
+    if (right) { player.vx += accel; player.dir = 1; }
+    if (!left && !right) player.vx *= friction;
+    player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+
+    // Прыжок
+    if (jump && !player._jumpHeld) {
+      if (player.onGround) {
+        player.vy = 0.25;
+        player.onGround = false;
+      } else if (superJump && superJumpCharge <= 0) {
+        player.vy = 0.3;
+        superJumpCharge = 60;
+      }
+    }
+    player._jumpHeld = jump;
+    if (superJumpCharge > 0) superJumpCharge--;
+
+    // Атака
+    if (attack && attackCooldown <= 0) {
+      attackTimer = 15;
+      attackCooldown = 30;
+    }
+
+    // Гравитация
+    player.vy -= 0.012;
+    if (player.vy < -0.4) player.vy = -0.4;
+
+    // Движение по X
+    player.x += player.vx;
+    for (const p of level.platforms) {
+      const pbox = {x:p.x, y:p.y, w:p.w, h:p.h};
+      if (rectOverlap(player, pbox)) {
+        if (player.vx > 0) player.x = p.x - player.w;
+        else if (player.vx < 0) player.x = p.x + p.w;
+        player.vx = 0;
+      }
+    }
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.w > level.width) player.x = level.width - player.w;
+
+    // Движение по Y
+    player.y += player.vy;
+    player.onGround = false;
+    for (const p of level.platforms) {
+      const pbox = {x:p.x, y:p.y, w:p.w, h:p.h};
+      if (rectOverlap(player, pbox)) {
+        if (player.vy < 0) {
+          player.y = p.y + p.h;
+          player.vy = 0;
+        } else if (player.vy > 0) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+      }
+    }
+
+    // Падение
+    if (player.y < -10) {
+      hurtPlayer();
+      if (lives > 0) {
+        player.x = level.platforms[0].x + 1;
+        player.y = level.platforms[0].y + level.platforms[0].h + 2;
+        player.vx = 0; player.vy = 0;
+      }
+    }
+
+    // Анимация ходьбы
+    if (Math.abs(player.vx) > 0.01 && player.onGround) player.walkFrame += 0.15;
+
+    // Обновление меша игрока
+    playerMesh.position.x = player.x + player.w/2;
+    playerMesh.position.y = player.y + player.h/2;
+    playerMesh.rotation.y = player.dir > 0 ? 0 : Math.PI;
+    
+    // Мигание при неуязвимости
+    playerMesh.visible = !(invuln > 0 && Math.floor(invuln/4)%2 === 0);
+    
+    // Анимация лап
+    const walk = Math.sin(player.walkFrame*2)*0.3;
+    if (player.onGround) {
+      playerMesh.legL.rotation.x = walk;
+      playerMesh.legR.rotation.x = -walk;
+      playerMesh.armL.rotation.x = -walk*0.5;
+      playerMesh.armR.rotation.x = walk*0.5;
+    } else {
+      playerMesh.legL.rotation.x = 0.3;
+      playerMesh.legR.rotation.x = -0.3;
+      playerMesh.armL.rotation.x = -0.5;
+      playerMesh.armR.rotation.x = 0.5;
+    }
+
+    // Плащ развевается
+    const capeVerts = playerMesh.cape.geometry.attributes.position;
+    for (let i=0;i<capeVerts.count;i++) {
+      const y = capeVerts.getY(i);
+      const wave = Math.sin(time*0.1 + y*2)*0.1;
+      capeVerts.setZ(i, -0.1 + wave - (player.onGround ? 0 : 0.2));
+    }
+    capeVerts.needsUpdate = true;
+
+    // Камера
+    const targetCamX = player.x + player.w/2;
+    const targetCamY = player.y + player.h/2 + 2;
+    cameraTarget.x += (targetCamX - cameraTarget.x) * 0.08;
+    cameraTarget.y += (targetCamY - cameraTarget.y) * 0.08;
+    
+    camera.position.x = cameraTarget.x;
+    camera.position.y = cameraTarget.y;
+    camera.position.z = 18;
+    
+    if (shake > 0) {
+      camera.position.x += (Math.random()-0.5)*shake*0.05;
+      camera.position.y += (Math.random()-0.5)*shake*0.05;
+    }
+    
+    camera.lookAt(cameraTarget.x, cameraTarget.y - 1, 0);
+
+    // Солнце следует за камерой
+    sunLight.position.x = cameraTarget.x + 20;
+    sunLight.target.position.x = cameraTarget.x;
+    sunLight.target.updateMatrixWorld();
+
+    // Враги
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      e.frame += 0.1;
+      
+      if (e.type === 'wolf') {
+        e.x += e.vx * e.dir;
+        if (e.x > e.startX + e.range) e.dir = -1;
+        if (e.x < e.startX - e.range) e.dir = 1;
+        
+        // Анимация лап
+        const legWalk = Math.sin(e.frame*3)*0.4;
+        e.mesh.legs[0].rotation.x = legWalk;
+        e.mesh.legs[1].rotation.x = -legWalk;
+        e.mesh.legs[2].rotation.x = -legWalk;
+        e.mesh.legs[3].rotation.x = legWalk;
+        e.mesh.tail.rotation.y = Math.sin(e.frame*2)*0.3;
+      } else if (e.type === 'bee') {
+        e.x = e.startX + Math.sin(time*0.03) * e.range;
+        e.y = e.startY + Math.cos(time*0.05) * 0.5;
+        
+        // Анимация крыльев
+        e.mesh.wingL.rotation.x = Math.PI/4 + Math.sin(time*0.5)*0.5;
+        e.mesh.wingR.rotation.x = -Math.PI/4 - Math.sin(time*0.5)*0.5;
+      }
+      
+      e.mesh.position.x = e.x;
+      e.mesh.position.y = e.y;
+      e.mesh.rotation.y = e.dir > 0 ? 0 : Math.PI;
+
+      // Столкновение с игроком
+      const ebox = {x:e.x - e.w/2, y:e.y - e.h/2, w:e.w, h:e.h};
+      if (rectOverlap(player, ebox)) {
+        if (e.type === 'wolf' && player.vy < -0.05 && player.y - e.y > 0.5) {
+          e.alive = false;
+          player.vy = 0.2;
+          score += 50;
+          scene.remove(e.mesh);
+          updateUI();
+        } else if (attackTimer > 0) {
+          const atkBox = {
+            x: player.dir > 0 ? player.x + player.w : player.x - 1,
+            y: player.y + 0.5, w: 1, h: player.h - 1
+          };
+          if (rectOverlap(atkBox, ebox)) {
+            e.alive = false;
+            score += 50;
+            scene.remove(e.mesh);
+            updateUI();
+          }
+        } else {
+          hurtPlayer();
+          player.vx = player.x < e.x ? -0.15 : 0.15;
+          player.vy = 0.15;
+        }
+      }
+    }
+
+    // Шипы
+    for (const s of level.spikes) {
+      const sbox = {x:s.x, y:s.y, w:s.w, h:s.h};
+      if (rectOverlap(player, sbox)) {
+        hurtPlayer();
+        player.vy = 0.2;
+      }
+    }
+
+    // Предметы
+    for (const it of items) {
+      if (it.taken) continue;
+      it.bob += 0.05;
+      it.mesh.position.y = it.y + Math.sin(it.bob)*0.15;
+      it.mesh.rotation.y += 0.02;
+      
+      // Свечение
+      it.mesh.glow.material.opacity = 0.2 + Math.sin(time*0.1)*0.1;
+      
+      const itbox = {x:it.x - it.w/2, y:it.y - it.h/2 + Math.sin(it.bob)*0.15, w:it.w, h:it.h};
+      if (rectOverlap(player, itbox)) {
+        it.taken = true;
+        score += 10;
+        scene.remove(it.mesh);
+        updateUI();
+      }
+    }
+
+    // Флаг
+    const fbox = {x:level.flag.x - 0.5, y:level.flag.y, w:level.flag.w, h:level.flag.h};
+    if (rectOverlap(player, fbox)) {
+      score += 100;
+      nextLevel();
+    }
+    
+    // Анимация флага
+    const flagVerts = level.flag.mesh.flagMesh.geometry.attributes.position;
+    for (let i=0;i<flagVerts.count;i++) {
+      const x = flagVerts.getX(i);
+      const wave = Math.sin(time*0.1 + x*2)*0.1;
+      flagVerts.setZ(i, wave);
+    }
+    flagVerts.needsUpdate = true;
+
+    // Облака
+    for (const cloud of clouds) {
+      cloud.position.x += 0.01;
+      if (cloud.position.x > cameraTarget.x + 50) {
+        cloud.position.x = cameraTarget.x - 50;
+      }
+    }
+  }
+
+  // ==== ВВОД ====
+  const keys = {};
+  window.addEventListener('keydown', e => { 
+    keys[e.key.toLowerCase()] = true; 
+    if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault(); 
+  });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+  function bindTouch(id, key) {
+    const el = document.getElementById(id);
+    const on = e => { e.preventDefault(); keys[key] = true; el.classList.add('active'); };
+    const off = e => { e.preventDefault(); keys[key] = false; el.classList.remove('active'); };
+    el.addEventListener('touchstart', on, {passive:false});
+    el.addEventListener('touchend', off, {passive:false});
+    el.addEventListener('touchcancel', off, {passive:false});
+    el.addEventListener('mousedown', on);
+    el.addEventListener('mouseup', off);
+    el.addEventListener('mouseleave', off);
+  }
+  bindTouch('leftBtn', 'arrowleft');
+  bindTouch('rightBtn', 'arrowright');
+  bindTouch('jumpBtn', 'arrowup');
+  bindTouch('attackBtn', 'x');
+
+  // ==== РЕСАЙЗ ====
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ==== ГЛАВНЫЙ ЦИКЛ ====
+  function loop() {
+    update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  document.addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+
+  // Скрыть загрузку
+  document.getElementById('loading').style.display = 'none';
+  
+  loop();
+})();
+</script>
+</body>
+</html>
